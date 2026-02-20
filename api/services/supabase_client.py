@@ -1,13 +1,19 @@
 import os
-from supabase import create_client, Client
 from dotenv import load_dotenv
 
 load_dotenv()
 
-url = os.environ.get("SUPABASE_URL")
-key = os.environ.get("SUPABASE_KEY")
+url = os.environ.get("SUPABASE_URL", "")
+key = os.environ.get("SUPABASE_KEY", "")
 
-if not url or not key:
-    raise RuntimeError("SUPABASE_URL and SUPABASE_KEY must be set in environment")
+supabase = None
 
-supabase: Client = create_client(url, key)
+if url and key:
+    try:
+        from supabase import create_client, Client
+        supabase: Client = create_client(url, key)
+        print(f"Supabase connected to {url}")
+    except Exception as e:
+        print(f"Supabase connection failed: {e}")
+else:
+    print("WARNING: SUPABASE_URL or SUPABASE_KEY not set")

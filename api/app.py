@@ -25,14 +25,22 @@ from utils.mock_data import (
 )
 
 
+def db_unavailable():
+    """Return a 503 response when Supabase is not configured."""
+    return jsonify({"error": "Database not configured — set SUPABASE_URL and SUPABASE_KEY"}), 503
+
+
 @app.route("/api/health")
 def health():
-    return jsonify({"status": "healthy"})
+    return jsonify({"status": "healthy", "db": supabase is not None})
 
 
 @app.route("/api/workflows")
 def get_workflows():
     """Return distinct workflow names from the database, falling back to the hardcoded list."""
+    if supabase is None:
+        return jsonify({"data": WORKFLOW_NAMES})
+
     data = supabase.table("enrichment_logs").select("workflow_name").execute()
     workflows = list(set(row["workflow_name"] for row in data.data if row.get("workflow_name")))
     workflows.sort()
@@ -44,6 +52,9 @@ def get_workflows():
 @app.route("/api/providers")
 def get_providers():
     """Return providers, optionally filtered to those used by a specific workflow."""
+    if supabase is None:
+        return db_unavailable()
+
     workflow = request.args.get("workflow")
     query = supabase.table("providers").select("*")
     if workflow and workflow in WORKFLOWS:
@@ -56,6 +67,9 @@ def get_providers():
 @app.route("/api/enrichments")
 def get_enrichments():
     """Return enrichment logs, optionally filtered by workflow_name."""
+    if supabase is None:
+        return db_unavailable()
+
     workflow = request.args.get("workflow")
     query = supabase.table("enrichment_logs").select("*").order("created_at", desc=True)
     if workflow:
@@ -67,6 +81,9 @@ def get_enrichments():
 @app.route("/api/seed", methods=["POST"])
 def seed_data():
     """Delete existing logs and seed all 4 workflows (300 total logs)."""
+    if supabase is None:
+        return db_unavailable()
+
     # Clear old enrichment logs
     supabase.table("enrichment_logs").delete().gte("created_at", "2000-01-01").execute()
 
@@ -90,6 +107,9 @@ def seed_data():
 @app.route("/api/optimize", methods=["POST"])
 def optimize():
     """Run the LangGraph optimization pipeline, optionally scoped to one workflow."""
+    if supabase is None:
+        return db_unavailable()
+
     body = request.get_json(silent=True) or {}
     workflow_name = body.get("workflow_name")
 
@@ -108,12 +128,18 @@ def optimize():
 
 @app.route("/api/waterfall", methods=["GET"])
 def get_waterfall():
+    if supabase is None:
+        return db_unavailable()
+
     data = supabase.table("waterfall_configs").select("*").execute()
     return jsonify({"data": data.data})
 
 
 @app.route("/api/waterfall", methods=["PUT"])
 def update_waterfall():
+    if supabase is None:
+        return db_unavailable()
+
     body = request.get_json()
     data = (
         supabase.table("waterfall_configs")
